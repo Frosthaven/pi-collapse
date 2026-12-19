@@ -4,8 +4,8 @@
  * 把三个折叠功能合并到一个扩展、一个命令下：
  *
  * 1. 思考折叠（thinking）
- *    模型思考时展开，开始输出正文 / 工具调用后自动折叠；
- *    折叠标签显示为 `Thinking >`。
+ *    默认折叠：思考块显示为 `Thinking >` 行，流式输出和结束后都不自动展开；
+ *    点击该行展开，展开后保持，再次点击折叠。
  *
  * 2. 长命令折叠 + 高危命令提示（cmdlines / danger）
  *    - 命令行超过 N 行、或超过 M 字符时折叠成**一行摘要**（摘要过长会截断）：
@@ -69,8 +69,8 @@
  *
  * 启用
  * ----
- * 源码在 `~/Dev/pi-collapse/`；pi 通过 `~/.pi/agent/settings.json` 的 `extensions`
- * 指向本文件加载。改完 `/reload` 生效。
+ * 源码：`git:github.com/Frosthaven/pi-collapse`（fork 自 jackiehank/pi-collapse）；
+ * pi 通过 `~/.pi/agent/settings.json` 的 `packages` 加载。改完 `/reload` 生效。
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -96,7 +96,7 @@ import {
 // =====================================================================
 
 /** 插件版本；与 package.json 的 version 和 git tag 保持一致。 */
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 
 const AGENT_DIR = getAgentDir();
 const STATE_FILE = join(AGENT_DIR, "collapse.json");
@@ -110,7 +110,7 @@ const COLLAPSE_DELAY_MS = 600;
 interface Config {
 	/** 总开关；关闭 = 恢复 pi 原生显示 */
 	enabled: boolean;
-	/** 思考自动折叠 */
+	/** 思考折叠（默认折叠，点击展开） */
 	thinking: boolean;
 	/** 长命令折叠 */
 	cmdlines: boolean;
@@ -326,31 +326,32 @@ function refreshAll(): void {
 }
 
 // =====================================================================
-// 功能 1：思考自动折叠
+// 功能 1：思考折叠（默认折叠，点击展开）
 // =====================================================================
 
 const HIDDEN_LABEL = "Thinking >";
 /** 被思考折叠接管过的消息组件（用于切换开关时即时刷新）。 */
 const thinkingTouched = new Set<any>();
 
-/** 按内置逻辑收集 thinking run 序号（连续 thinking 块算同一个 run）。 */
+/**
+ * 按内置逻辑收集 thinking run 序号（连续 thinking 块算同一个 run）。
+ * 与 AssistantMessageComponent 一致：整段全空的 run 不占用序号。
+ */
 function collectThinkingRuns(content: any[]): number[] {
 	const runs: number[] = [];
 	let runIndex = 0;
 	for (let i = 0; i < content.length; i++) {
 		if (content[i] && content[i].type === "thinking") {
-			while (i < content.length && content[i] && content[i].type === "thinking") i++;
+			let hasText = false;
+			while (i < content.length && content[i] && content[i].type === "thinking") {
+				if (typeof content[i].thinking === "string" && content[i].thinking.trim()) hasText = true;
+				i++;
+			}
 			i--; // 抵消外层 for 的 i++
-			runs.push(runIndex++);
+			if (hasText) runs.push(runIndex++);
 		}
 	}
 	return runs;
-}
-
-/** 最后一个内容块是否是一个"正在输出"的 thinking 块。 */
-function isThinkingActive(content: any[]): boolean {
-	const last = content[content.length - 1];
-	return Boolean(last && last.type === "thinking" && typeof last.thinking === "string" && last.thinking.trim());
 }
 
 function applyThinkingLabel(): void {
@@ -364,9 +365,8 @@ function refreshThinking(): void {
 	for (const component of thinkingTouched) {
 		try {
 			if (config.enabled && config.thinking) {
-				component.__autoThinkingMessage = undefined;
+				// 重新按"首次渲染"处理：回到默认折叠，丢弃用户展开状态。
 				component.__autoRendered = false;
-				component.__autoWasStreaming = false;
 				if (component.lastMessage) component.updateContent(component.lastMessage, component.isStreaming);
 			} else {
 				component.setHideThinkingBlock(component.__autoOrigHide ?? false);
@@ -396,30 +396,20 @@ function installThinkingPatch(): void {
 				}
 				thinkingTouched.add(this);
 
-				const sameMessage = this.__autoThinkingMessage === message;
-				if (isStreaming) {
-					// 流式中：只展开仍在输出的那段思考。
-					const activeRun = isThinkingActive(message.content) ? runs[runs.length - 1] : -1;
+				if (!this.__autoRendered) {
+					// 该消息的首次渲染（流式开始或历史重建）→ 默认折叠。
+					// 折叠时显示 `Thinking >` 行；点击它由 pi 内置逻辑写入
+					// thinkingVisibilityOverrides，展开 / 折叠该 run。
 					this.hideThinkingBlock = true;
-					for (const run of runs) {
-						if (run === activeRun) this.thinkingVisibilityOverrides.set(run, false);
-						else this.thinkingVisibilityOverrides.delete(run);
-					}
-					this.__autoWasStreaming = true;
-				} else {
-					// 首次渲染（含历史重建）、或刚结束流式 → 折叠；
-					// 同一消息的其它重渲染（点击 / resize / 主题 / Ctrl+T）→ 尊重现状。
-					if (!this.__autoRendered || this.__autoWasStreaming || !sameMessage) {
-						this.hideThinkingBlock = true;
-						for (const run of runs) this.thinkingVisibilityOverrides.delete(run);
-					}
-					this.__autoWasStreaming = false;
+					for (const run of runs) this.thinkingVisibilityOverrides.delete(run);
+					this.__autoRendered = true;
 				}
-				this.__autoRendered = true;
+				// 之后的每次重渲染（流式增量、message_end、点击、resize、主题）
+				// 都不再改动可见性：用户点开的 run 保持展开；没有 override 的
+				// run（包括新出现的）回落到 hideThinkingBlock = true，仍然折叠。
 			}
 		}
 
-		this.__autoThinkingMessage = message;
 		return originalUpdateContent.call(this, message, isStreaming);
 	};
 }

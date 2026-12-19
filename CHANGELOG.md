@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.1.0
+
+- **Thinking collapse-first** (`thinking`): thinking now starts collapsed as a `Thinking >` row and stays collapsed through streaming and after the message ends. Clicking the row expands it; it stays expanded until clicked again. (Previously it expanded while streaming and auto-collapsed when the answer started.)
+- Empty thinking runs no longer shift pi's run indices, matching `AssistantMessageComponent` numbering.
+
 ## v1.0.0
 
 Initial release.

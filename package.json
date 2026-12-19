@@ -1,6 +1,6 @@
 {
   "name": "pi-collapse",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Collapsible thinking, commands and transcript for the pi coding agent TUI.",
   "keywords": [
     "pi-package",
@@ -14,7 +14,7 @@
   "author": "Jackie Han",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jackiehank/pi-collapse.git"
+    "url": "git+https://github.com/Frosthaven/pi-collapse.git"
   },
   "files": [
     "collapse.ts",

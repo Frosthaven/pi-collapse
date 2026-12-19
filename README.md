@@ -8,7 +8,7 @@ Collapsible thinking, commands and transcript for the [pi coding agent](https://
 
 | Feature | Config key | Description |
 |---|---|---|
-| Thinking auto-collapse | `thinking` | Thinking expands while streaming, then collapses once the answer / tool starts. Collapsed label: `Thinking >`. |
+| Thinking collapse | `thinking` | Thinking starts collapsed as a `Thinking >` row and stays collapsed; clicking the row expands it, and it stays expanded until clicked again. |
 | Long command fold | `cmdlines` | A shell command over N lines or M chars folds into a one-line summary (`write x.py`, `python heredoc`, `python -c`, or the first meaningful line). |
 | Dangerous command hints | `danger` | Flags `rm -rf /`, `dd of=/dev/*`, `git push --force`, `DROP TABLE`, `curl … \| bash`, … with a `⚠ reason` badge. Hint only — never blocks execution. |
 | Transcript collapse | `transcript` | In each turn, everything except the final assistant reply (thinking, tool calls, `!` commands, summaries) folds into one block `> N items · click to expand`. Expanded blocks have a clickable `^ collapse` row at the bottom. |
@@ -17,7 +17,7 @@ Collapsible thinking, commands and transcript for the [pi coding agent](https://
 ## Install
 
 ```bash
-pi install git:github.com/jackiehank/pi-collapse
+pi install git:github.com/Frosthaven/pi-collapse
 ```
 
 Then restart pi or run `/reload`.
